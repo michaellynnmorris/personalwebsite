@@ -3,6 +3,11 @@
   publish = "site"
   command = "echo 'No build step. site/ is prebuilt by build.py.'"
 
+# The site needs no Node. Netlify's own build plugins do, and the old site
+# pinned Node 10, which they refuse. Node 22 is the current LTS.
+[build.environment]
+  NODE_VERSION = "22"
+
 [[headers]]
   for = "/*"
   [headers.values]
