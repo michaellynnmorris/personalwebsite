@@ -1,0 +1,20 @@
+# Netlify redirects. build.py copies this file to site/_redirects.
+# Old Hugo list pages now point to the archive.
+/post            /archive/  301
+/post/           /archive/  301
+/archives        /archive/  301
+/archives/*      /archive/  301
+/categories      /archive/  301
+/categories/*    /archive/  301
+/tags            /archive/  301
+/tags/*          /archive/  301
+/page/*          /archive/  301
+
+# Old copies of posts that the live site still served at stale dates.
+/2020/03/busses-and-bikes-and-parking/           /2020/05/busses-and-bikes-and-parking/          301
+/2020/01/nfl-draft-capital-and-next-year-dvoa/   /2020/05/nfl-draft-capital-and-next-year-dvoa/  301
+/2020/04/nfl-draft-capital-and-next-year-dvoa/   /2020/05/nfl-draft-capital-and-next-year-dvoa/  301
+/2021/05/updates-to-RTHORR/                      /2021/05/updates-to-rthorr/                     301
+
+# An unfinished draft (raw R output) that leaked onto the old site.
+/2020/07/ppp-loans/   /archive/   301

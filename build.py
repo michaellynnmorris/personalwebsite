@@ -1,0 +1,166 @@
+"""Build the static site into ./site/.
+
+What it does, in plain words:
+1. Copies the hand-written home page, stylesheet and icon from ./src/.
+2. Reads the 25 old blog posts in ./legacy/content/post/ and writes each one
+   to the SAME web address it had on the old Hugo site (/YYYY/MM/slug/),
+   so old links keep working.
+3. Writes an archive list (/archive/), an RSS feed (/index.xml),
+   a sitemap, a 404 page, and the Netlify redirect rules.
+4. Copies the old images and chart libraries the posts need.
+
+Run:  python3 build.py      (needs: pip install markdown pyyaml)
+Netlify does NOT run this. The finished ./site/ folder is committed.
+"""
+import html
+import re
+import shutil
+from datetime import date
+from email.utils import format_datetime
+from datetime import datetime, timezone
+from pathlib import Path
+
+import markdown
+import yaml
+
+ROOT = Path(__file__).parent
+SRC = ROOT / "src"
+LEGACY = ROOT / "legacy"
+POSTS = LEGACY / "content" / "post"
+OUT = ROOT / "site"
+BASE = "https://michael-morris.us"
+
+
+def read_post(path: Path):
+    text = path.read_text(encoding="utf-8")
+    _, front, body = text.split("---", 2)
+    meta = yaml.safe_load(front)
+    if path.suffix == ".md":
+        body = markdown.markdown(body, extensions=["extra"])
+    d = meta["date"]
+    d = d if isinstance(d, date) else date.fromisoformat(str(d)[:10])
+    slug = str(meta.get("slug") or path.stem).lower()
+    url = f"/{d.year}/{d.month:02d}/{slug}/"
+    cats = meta.get("categories") or []
+    if isinstance(cats, str):
+        cats = [cats]
+    cats = ["Apocalypse" if c == "Apolcalypse" else c for c in cats]
+    return {"title": meta["title"], "date": d, "url": url, "cats": cats, "body": body.strip()}
+
+
+def head(title, description, canonical, extra=""):
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)}</title>
+<meta name="description" content="{html.escape(description)}">
+<link rel="canonical" href="{BASE}{canonical}">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="Michael Morris: writing archive" href="/index.xml">
+<link rel="stylesheet" href="/style.css">{extra}
+</head>
+<body>
+<main class="wrap">
+<nav class="topbar"><a href="/">Michael Morris</a><span class="sep">/</span><a href="/archive/">Archive</a></nav>
+"""
+
+
+FOOT = """<footer class="site-footer"><a href="/">Home</a><a href="/archive/">All archived posts</a></footer>
+</main>
+</body>
+</html>
+"""
+
+
+def nice(d: date):
+    return f"{d.strftime('%B')} {d.day}, {d.year}"
+
+
+def write(rel: str, content: str):
+    p = OUT / rel.lstrip("/")
+    if rel.endswith("/"):
+        p = p / "index.html"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content, encoding="utf-8")
+
+
+def main():
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir()
+
+    # 1. Hand-written pages and assets
+    for f in SRC.iterdir():
+        shutil.copy2(f, OUT / f.name)
+
+    # 4. Old images, figures and htmlwidget libraries, at their old paths
+    for sub in ["img", "post", "rmarkdown-libs"]:
+        shutil.copytree(LEGACY / "static" / sub, OUT / sub, dirs_exist_ok=True)
+
+    # 2. Posts
+    files = sorted(list(POSTS.glob("*.html")) + list(POSTS.glob("*/*.html")) + list(POSTS.glob("*/*.md")))
+    posts = sorted((read_post(f) for f in files), key=lambda p: p["date"], reverse=True)
+    assert len({p["url"] for p in posts}) == len(posts), "duplicate post URLs"
+
+    for p in posts:
+        cats = " · ".join(p["cats"])
+        extra = '\n<script src="/rmarkdown-libs/jquery/jquery.min.js"></script>' if "/rmarkdown-libs/" in p["body"] else ""
+        page = head(f"{p['title']} · Michael Morris", p["title"], p["url"], extra)
+        page += f"""<article>
+<header class="post-head">
+<h1>{html.escape(p['title'])}</h1>
+<div class="post-meta"><time datetime="{p['date'].isoformat()}">{nice(p['date'])}</time>{' · ' + html.escape(cats) if cats else ''}</div>
+</header>
+<p class="archive-note">From the archive. I wrote this in {p['date'].year}, and I have not updated it since.</p>
+<div class="prose">
+{p['body']}
+</div>
+</article>
+"""
+        write(p["url"], page + FOOT)
+
+    # 3a. Archive list
+    lst = head("Archive · Michael Morris", "Posts by Michael Morris from 2020 and 2021, mostly NFL analytics and R.", "/archive/")
+    lst += '<h1 class="page-title">Archive</h1>\n<p class="lede">Posts from 2020 and 2021. Mostly NFL analytics and R, plus a few other topics.</p>\n'
+    year = None
+    for p in posts:
+        if p["date"].year != year:
+            if year is not None:
+                lst += "</ul>\n"
+            year = p["date"].year
+            lst += f'<h2 class="year">{year}</h2>\n<ul class="post-list">\n'
+        lst += f'<li><time datetime="{p["date"].isoformat()}">{p["date"].strftime("%b %d")}</time><a href="{p["url"]}">{html.escape(p["title"])}</a></li>\n'
+    lst += "</ul>\n"
+    write("/archive/", lst + FOOT)
+
+    # 3b. RSS feed at the old address
+    items = ""
+    for p in posts:
+        dt = datetime(p["date"].year, p["date"].month, p["date"].day, tzinfo=timezone.utc)
+        items += f"""<item><title>{html.escape(p['title'])}</title><link>{BASE}{p['url']}</link><guid>{BASE}{p['url']}</guid><pubDate>{format_datetime(dt)}</pubDate></item>\n"""
+    write("/index.xml", f"""<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel>
+<title>Michael Morris</title><link>{BASE}/</link><description>Writing archive of Michael Morris</description><language>en-us</language>
+{items}</channel></rss>
+""")
+
+    # 3c. Sitemap
+    urls = ["/", "/archive/"] + [p["url"] for p in posts]
+    write("/sitemap.xml", '<?xml version="1.0" encoding="utf-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+          + "".join(f"<url><loc>{BASE}{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+
+    # 3d. 404 page
+    nf = head("Not found · Michael Morris", "Page not found.", "/404.html")
+    nf += '<h1 class="page-title">Page not found</h1>\n<p class="lede">That page does not exist. Try the <a href="/">home page</a> or the <a href="/archive/">archive</a>.</p>\n'
+    write("/404.html", nf + FOOT)
+
+    # 3e. Redirects (Netlify reads site/_redirects)
+    shutil.copy2(ROOT / "redirects.txt", OUT / "_redirects")
+
+    print(f"Built {len(posts)} posts into {OUT}")
+
+
+if __name__ == "__main__":
+    main()
