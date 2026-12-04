@@ -31,6 +31,9 @@ POSTS = LEGACY / "content" / "post"
 OUT = ROOT / "site"
 BASE = "https://michael-morris.us"
 HIDDEN_CATEGORIES = {"NFL", "Seahawks"}
+# Michael, 2026-12-03: take every old post off the site, keep the source in legacy/.
+# Set True to publish the non-football posts again (with /archive/ and /index.xml).
+PUBLISH_POSTS = False
 
 
 def read_post(path: Path):
@@ -60,16 +63,15 @@ def head(title, description, canonical, extra=""):
 <meta name="description" content="{html.escape(description)}">
 <link rel="canonical" href="{BASE}{canonical}">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="alternate" type="application/rss+xml" title="Michael Morris: writing archive" href="/index.xml">
 <link rel="stylesheet" href="/style.css">{extra}
 </head>
 <body>
 <main class="wrap">
-<nav class="topbar"><a href="/">Michael Morris</a><span class="sep">/</span><a href="/archive/">Archive</a></nav>
+<nav class="topbar"><a href="/">Michael Morris</a></nav>
 """
 
 
-FOOT = """<footer class="site-footer"><a href="/">Home</a><a href="/archive/">All archived posts</a></footer>
+FOOT = """<footer class="site-footer"><a href="/">Home</a></footer>
 </main>
 </body>
 </html>
@@ -101,9 +103,13 @@ def main():
     files = sorted(list(POSTS.glob("*.html")) + list(POSTS.glob("*/*.html")) + list(POSTS.glob("*/*.md")))
     all_posts = sorted((read_post(f) for f in files), key=lambda p: p["date"], reverse=True)
     assert len({p["url"] for p in all_posts}) == len(all_posts), "duplicate post URLs"
-    # Football posts stay in legacy/ but are not published. Their old URLs 301 to /archive/.
-    hidden = [p for p in all_posts if set(p["cats"]) & HIDDEN_CATEGORIES]
+    # Unpublished posts stay in legacy/. Their old URLs 301 to the home page.
+    if PUBLISH_POSTS:
+        hidden = [p for p in all_posts if set(p["cats"]) & HIDDEN_CATEGORIES]
+    else:
+        hidden = list(all_posts)
     posts = [p for p in all_posts if p not in hidden]
+    gone_to = "/archive/" if PUBLISH_POSTS else "/"
 
     # 4. Copy only the images, figures and widget libraries the published posts use
     for p in posts:
@@ -138,6 +144,31 @@ def main():
 """
         write(p["url"], page + FOOT)
 
+    if PUBLISH_POSTS:
+        write_archive_and_feed(posts)
+
+    # 3c. Sitemap
+    urls = ["/"] + (["/archive/"] + [p["url"] for p in posts] if PUBLISH_POSTS else [])
+    write("/sitemap.xml", '<?xml version="1.0" encoding="utf-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+          + "".join(f"<url><loc>{BASE}{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+
+    # 3d. 404 page
+    nf = head("Not found · Michael Morris", "Page not found.", "/404.html")
+    nf += '<h1 class="page-title">Page not found</h1>\n<p class="lede">That page does not exist. Go to the <a href="/">home page</a>.</p>\n'
+    write("/404.html", nf + FOOT)
+
+    # 3e. Redirects (Netlify reads site/_redirects)
+    rules = (ROOT / "redirects.txt").read_text(encoding="utf-8").replace("TARGET", gone_to)
+    if not PUBLISH_POSTS:
+        rules += "\n# Old archive and feed: not published.\n/archive   /   301\n/archive/*   /   301\n/index.xml   /   301\n"
+    rules += "\n# Old posts: kept in legacy/, not published.\n"
+    rules += "".join(f"{p['url']}   {gone_to}   301\n" for p in hidden)
+    (OUT / "_redirects").write_text(rules, encoding="utf-8")
+
+    print(f"Built {len(posts)} posts into {OUT}; {len(hidden)} old posts redirected to {gone_to}")
+
+
+def write_archive_and_feed(posts):
     # 3a. Archive list
     lst = head("Archive · Michael Morris", "A few posts by Michael Morris from 2020 and 2021.", "/archive/")
     lst += '<h1 class="page-title">Archive</h1>\n<p class="lede">A few posts from 2020 and 2021. I have not updated them since.</p>\n'
@@ -162,24 +193,6 @@ def main():
 <title>Michael Morris</title><link>{BASE}/</link><description>Writing archive of Michael Morris</description><language>en-us</language>
 {items}</channel></rss>
 """)
-
-    # 3c. Sitemap
-    urls = ["/", "/archive/"] + [p["url"] for p in posts]
-    write("/sitemap.xml", '<?xml version="1.0" encoding="utf-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-          + "".join(f"<url><loc>{BASE}{u}</loc></url>\n" for u in urls) + "</urlset>\n")
-
-    # 3d. 404 page
-    nf = head("Not found · Michael Morris", "Page not found.", "/404.html")
-    nf += '<h1 class="page-title">Page not found</h1>\n<p class="lede">That page does not exist. Try the <a href="/">home page</a> or the <a href="/archive/">archive</a>.</p>\n'
-    write("/404.html", nf + FOOT)
-
-    # 3e. Redirects (Netlify reads site/_redirects)
-    rules = (ROOT / "redirects.txt").read_text(encoding="utf-8")
-    rules += "\n# Football posts: kept in legacy/, not published.\n"
-    rules += "".join(f"{p['url']}   /archive/   301\n" for p in hidden)
-    (OUT / "_redirects").write_text(rules, encoding="utf-8")
-
-    print(f"Built {len(posts)} posts into {OUT}; {len(hidden)} football posts redirected")
 
 
 if __name__ == "__main__":
