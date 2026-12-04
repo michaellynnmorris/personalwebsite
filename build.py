@@ -22,6 +22,7 @@ from pathlib import Path
 
 import markdown
 import yaml
+from urllib.parse import unquote
 
 ROOT = Path(__file__).parent
 SRC = ROOT / "src"
@@ -29,6 +30,7 @@ LEGACY = ROOT / "legacy"
 POSTS = LEGACY / "content" / "post"
 OUT = ROOT / "site"
 BASE = "https://michael-morris.us"
+HIDDEN_CATEGORIES = {"NFL", "Seahawks"}
 
 
 def read_post(path: Path):
@@ -95,14 +97,29 @@ def main():
     for f in SRC.iterdir():
         shutil.copy2(f, OUT / f.name)
 
-    # 4. Old images, figures and htmlwidget libraries, at their old paths
-    for sub in ["img", "post", "rmarkdown-libs"]:
-        shutil.copytree(LEGACY / "static" / sub, OUT / sub, dirs_exist_ok=True)
-
     # 2. Posts
     files = sorted(list(POSTS.glob("*.html")) + list(POSTS.glob("*/*.html")) + list(POSTS.glob("*/*.md")))
-    posts = sorted((read_post(f) for f in files), key=lambda p: p["date"], reverse=True)
-    assert len({p["url"] for p in posts}) == len(posts), "duplicate post URLs"
+    all_posts = sorted((read_post(f) for f in files), key=lambda p: p["date"], reverse=True)
+    assert len({p["url"] for p in all_posts}) == len(all_posts), "duplicate post URLs"
+    # Football posts stay in legacy/ but are not published. Their old URLs 301 to /archive/.
+    hidden = [p for p in all_posts if set(p["cats"]) & HIDDEN_CATEGORIES]
+    posts = [p for p in all_posts if p not in hidden]
+
+    # 4. Copy only the images, figures and widget libraries the published posts use
+    for p in posts:
+        for ref in re.findall(r'"(/(?:img|post|rmarkdown-libs)/[^"]+)"', p["body"]):
+            ref = unquote(ref)
+            if ref.startswith("/rmarkdown-libs/"):
+                ref = "/".join(ref.split("/")[:3])  # whole library folder
+            src = LEGACY / "static" / ref.lstrip("/")
+            dst = OUT / ref.lstrip("/")
+            if src.is_dir():
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+            elif src.is_file():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+            else:
+                raise SystemExit(f"missing asset {ref} in {p['url']}")
 
     for p in posts:
         cats = " · ".join(p["cats"])
@@ -122,8 +139,8 @@ def main():
         write(p["url"], page + FOOT)
 
     # 3a. Archive list
-    lst = head("Archive · Michael Morris", "Posts by Michael Morris from 2020 and 2021, mostly NFL analytics and R.", "/archive/")
-    lst += '<h1 class="page-title">Archive</h1>\n<p class="lede">Posts from 2020 and 2021. Mostly NFL analytics and R, plus a few other topics.</p>\n'
+    lst = head("Archive · Michael Morris", "A few posts by Michael Morris from 2020 and 2021.", "/archive/")
+    lst += '<h1 class="page-title">Archive</h1>\n<p class="lede">A few posts from 2020 and 2021. I have not updated them since.</p>\n'
     year = None
     for p in posts:
         if p["date"].year != year:
@@ -157,9 +174,12 @@ def main():
     write("/404.html", nf + FOOT)
 
     # 3e. Redirects (Netlify reads site/_redirects)
-    shutil.copy2(ROOT / "redirects.txt", OUT / "_redirects")
+    rules = (ROOT / "redirects.txt").read_text(encoding="utf-8")
+    rules += "\n# Football posts: kept in legacy/, not published.\n"
+    rules += "".join(f"{p['url']}   /archive/   301\n" for p in hidden)
+    (OUT / "_redirects").write_text(rules, encoding="utf-8")
 
-    print(f"Built {len(posts)} posts into {OUT}")
+    print(f"Built {len(posts)} posts into {OUT}; {len(hidden)} football posts redirected")
 
 
 if __name__ == "__main__":

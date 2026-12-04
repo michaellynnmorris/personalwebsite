@@ -12,8 +12,8 @@
 
 # Old copies of posts that the live site still served at stale dates.
 /2020/03/busses-and-bikes-and-parking/           /2020/05/busses-and-bikes-and-parking/          301
-/2020/01/nfl-draft-capital-and-next-year-dvoa/   /2020/05/nfl-draft-capital-and-next-year-dvoa/  301
-/2020/04/nfl-draft-capital-and-next-year-dvoa/   /2020/05/nfl-draft-capital-and-next-year-dvoa/  301
+/2020/01/nfl-draft-capital-and-next-year-dvoa/   /archive/  301
+/2020/04/nfl-draft-capital-and-next-year-dvoa/   /archive/  301
 /2021/05/updates-to-RTHORR/                      /2021/05/updates-to-rthorr/                     301
 
 # An unfinished draft (raw R output) that leaked onto the old site.
