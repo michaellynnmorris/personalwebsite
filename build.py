@@ -71,8 +71,7 @@ def head(title, description, canonical, extra=""):
 """
 
 
-FOOT = """<footer class="site-footer"><a href="/">Home</a></footer>
-</main>
+FOOT = """</main>
 </body>
 </html>
 """
