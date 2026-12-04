@@ -182,3 +182,6 @@ body { font-family: "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif; fon
 /* Inner pages under the Swiss design: keep reading lines short */
 .post-head, .prose, .archive-note, .page-title, .lede, .post-list, .year { max-width: 42rem; }
 .archive-note { background: none; border-left: 2px solid var(--link); border-radius: 0; padding: .2rem 0 .2rem 1rem; }
+
+/* No footer: keep breathing room at the bottom */
+main.wrap { padding-bottom: 5rem; }
