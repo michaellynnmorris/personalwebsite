@@ -179,3 +179,6 @@ body { font-family: "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif; fon
 .metros a:hover { background: var(--link); border-color: var(--link); color: #fff; filter: none; }
 .site-footer { border-top: 2px solid var(--hairline); color: var(--text); }
 @media (max-width: 700px){ .hero, .card { grid-template-columns: 1fr; } .card > *{ grid-column: 1 !important; grid-row: auto !important; } }
+/* Inner pages under the Swiss design: keep reading lines short */
+.post-head, .prose, .archive-note, .page-title, .lede, .post-list, .year { max-width: 42rem; }
+.archive-note { background: none; border-left: 2px solid var(--link); border-radius: 0; padding: .2rem 0 .2rem 1rem; }
